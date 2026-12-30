@@ -5,7 +5,7 @@
  * for the contact form email service.
  */
 
-import { securityConfig } from './security-config'
+import { SECURITY_CONFIG } from './security/config'
 
 // Email validation interface
 export interface EmailValidationResult {
@@ -25,43 +25,22 @@ export interface EmailContentValidation {
 
 // Email configuration interface
 export interface EmailConfig {
+  rateLimitPerHour: number
   maxRecipients: number
   maxAttachments: number
   maxAttachmentSize: number
-  allowedMimeTypes: string[]
-  blockedDomains: string[]
-  allowedDomains?: string[]
+  allowedMimeTypes: readonly string[]
+  blockedDomains: readonly string[]
 }
 
-// Default email configuration
-const DEFAULT_EMAIL_CONFIG: EmailConfig = {
-  maxRecipients: 10,
-  maxAttachments: 5,
-  maxAttachmentSize: 10 * 1024 * 1024, // 10MB
-  allowedMimeTypes: [
-    'text/plain',
-    'text/html',
-    'application/pdf',
-    'image/jpeg',
-    'image/png',
-    'image/gif',
-  ],
-  blockedDomains: [
-    'tempmail.com',
-    '10minutemail.com',
-    'guerrillamail.com',
-    'mailinator.com',
-    'throwaway.email',
-  ],
+export const DEFAULT_EMAIL_CONFIG: EmailConfig = {
+  ...SECURITY_CONFIG.email,
 }
 
 // Email validation patterns
 const EMAIL_PATTERNS = {
   // RFC 5322 compliant email regex
   email: /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/,
-  
-  // Disposable email patterns
-  disposable: /(tempmail|10minutemail|guerrillamail|mailinator|throwaway|temp|fake|spam)/i,
   
   // Suspicious patterns
   suspicious: /(admin|root|test|demo|example|noreply|no-reply|donotreply|do-not-reply)/i,
@@ -76,21 +55,20 @@ const EMAIL_PATTERNS = {
 export function validateEmail(email: string): EmailValidationResult {
   const errors: string[] = []
   const warnings: string[] = []
-  let sanitizedEmail = email.trim().toLowerCase()
-  
   // Basic format validation
   if (!email || typeof email !== 'string') {
     errors.push('Email address is required')
     return { isValid: false, errors, warnings }
   }
+  const sanitizedEmail = email.trim().toLowerCase()
   
   // Length validation
-  if (sanitizedEmail.length > 254) {
-    errors.push('Email address is too long (maximum 254 characters)')
+  if (sanitizedEmail.length > SECURITY_CONFIG.fields.email.max) {
+    errors.push(`Email address is too long (maximum ${SECURITY_CONFIG.fields.email.max} characters)`)
   }
   
-  if (sanitizedEmail.length < 5) {
-    errors.push('Email address is too short (minimum 5 characters)')
+  if (sanitizedEmail.length < SECURITY_CONFIG.fields.email.min) {
+    errors.push(`Email address is too short (minimum ${SECURITY_CONFIG.fields.email.min} characters)`)
   }
   
   // Format validation
@@ -104,28 +82,16 @@ export function validateEmail(email: string): EmailValidationResult {
     errors.push('Invalid email domain format')
   }
   
-  // Disposable email check
-  if (EMAIL_PATTERNS.disposable.test(sanitizedEmail)) {
-    warnings.push('Email appears to be from a disposable email service')
-  }
-  
   // Suspicious patterns check
   if (EMAIL_PATTERNS.suspicious.test(sanitizedEmail)) {
     warnings.push('Email contains suspicious patterns')
   }
   
   // Blocked domains check
-  const config = securityConfig.getEmailConfig()
-  if (config.blockedDomains.some(blocked => sanitizedEmail.includes(blocked))) {
+  const config = SECURITY_CONFIG.email
+  const domainName = sanitizedEmail.split('@')[1]
+  if (config.blockedDomains.includes(domainName)) {
     errors.push('Email domain is not allowed')
-  }
-  
-  // Allowed domains check (if specified)
-  if (config.allowedDomains && config.allowedDomains.length > 0) {
-    const isAllowed = config.allowedDomains.some(allowed => sanitizedEmail.includes(allowed))
-    if (!isAllowed) {
-      errors.push('Email domain is not in the allowed list')
-    }
   }
   
   return {
@@ -151,13 +117,13 @@ export function validateEmailContent(content: string): EmailContentValidation {
   }
   
   // Length validation
-  const maxLength = securityConfig.getValidationConfig().maxMessageLength
+  const maxLength = SECURITY_CONFIG.fields.message.max
   if (content.length > maxLength) {
     errors.push(`Email content is too long (maximum ${maxLength} characters)`)
   }
   
-  if (content.length < 10) {
-    errors.push('Email content is too short (minimum 10 characters)')
+  if (content.length < SECURITY_CONFIG.fields.message.min) {
+    errors.push(`Email content is too short (minimum ${SECURITY_CONFIG.fields.message.min} characters)`)
   }
   
   // XSS protection
@@ -273,7 +239,7 @@ export function validateEmailRecipients(recipients: string[]): {
     return { isValid: false, errors, validRecipients }
   }
   
-  const config = securityConfig.getEmailConfig()
+  const config = SECURITY_CONFIG.email
   
   // Check recipient count
   if (recipients.length > config.maxRecipients) {
@@ -321,7 +287,7 @@ export function validateEmailAttachments(attachments: Array<{
     return { isValid: false, errors, validAttachments }
   }
   
-  const config = securityConfig.getEmailConfig()
+  const config = SECURITY_CONFIG.email
   
   // Check attachment count
   if (attachments.length > config.maxAttachments) {
@@ -438,6 +404,3 @@ export function getEmailSecurityRecommendations(email: string, content: string):
 }
 
 // Export utility functions
-export {
-  DEFAULT_EMAIL_CONFIG,
-} 

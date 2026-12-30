@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 
-import { generateCSRFToken, generateSessionId } from '../../lib/csrf'
+import { issueCSRFToken, SESSION_COOKIE } from '../../lib/csrf'
+import { SECURITY_CONFIG } from '../../lib/security/config'
 
 export default async function handler(
   req: NextApiRequest,
@@ -12,20 +13,23 @@ export default async function handler(
   }
 
   try {
-    // Generate session ID from request data
-    const sessionId = generateSessionId(req)
+    const { token, cookieValue, maxAgeSeconds } = issueCSRFToken()
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE}=${cookieValue}; Max-Age=${maxAgeSeconds}; Path=/api; HttpOnly; SameSite=Strict${secure}`,
+    )
 
-    // Generate CSRF token
-    const token = generateCSRFToken(sessionId)
-
-    // Return the token
-    res.status(200).json({
+    res.setHeader('Cache-Control', 'no-store')
+    return res.status(200).json({
       token,
-      sessionId,
-      expiresIn: 30 * 60 * 1000, // 30 minutes in milliseconds
+      expiresIn: SECURITY_CONFIG.csrf.tokenTtlMs,
     })
   } catch (error) {
-    console.error('CSRF token generation error:', error)
+    console.error(
+      'CSRF token generation failed:',
+      error instanceof Error ? error.message : 'Unknown error',
+    )
     res.status(500).json({
       error: 'Failed to generate security token',
     })

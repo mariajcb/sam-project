@@ -3,7 +3,9 @@
  * Provides email sending with validation, rate limiting, and security measures
  */
 
-import { sanitizeInput, SECURITY_CONFIG } from './security'
+import { validateEmail } from './email-validation'
+import { sanitizeInput } from './security'
+import { SECURITY_CONFIG } from './security/config'
 
 export interface EmailData {
   to: string
@@ -28,12 +30,20 @@ export interface EmailConfig {
   rateLimitPerHour: number
 }
 
+interface ContactSubmissionEmailSource {
+  _id?: string
+  subject?: unknown
+  message?: unknown
+  name?: unknown
+  email?: unknown
+}
+
 // Default email configuration
 export const DEFAULT_EMAIL_CONFIG: EmailConfig = {
   fromEmail: process.env.CONTACT_FROM_EMAIL || 'onboarding@resend.dev',
   toEmail: process.env.CONTACT_TO_EMAIL || 'contact@yourdomain.com',
   subjectPrefix: '[Contact Form]',
-  rateLimitPerHour: 100,
+  rateLimitPerHour: SECURITY_CONFIG.email.rateLimitPerHour,
 }
 
 // In-memory rate limiter for email sending
@@ -73,26 +83,24 @@ export function validateEmailData(data: EmailData): {
 } {
   const errors: string[] = []
 
-  // Validate email addresses
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!emailRegex.test(data.to)) {
+  if (!validateEmail(data.to).isValid) {
     errors.push('Invalid recipient email address')
   }
-  if (!emailRegex.test(data.from)) {
+  if (!validateEmail(data.from).isValid) {
     errors.push('Invalid sender email address')
   }
-  if (!emailRegex.test(data.email)) {
+  if (!validateEmail(data.email).isValid) {
     errors.push('Invalid contact email address')
   }
 
   // Validate content length
-  if (data.subject.length > 200) {
+  if (data.subject.length > SECURITY_CONFIG.fields.subject.max) {
     errors.push('Subject too long')
   }
-  if (data.message.length > 5000) {
+  if (data.message.length > SECURITY_CONFIG.fields.message.max) {
     errors.push('Message too long')
   }
-  if (data.name.length > 100) {
+  if (data.name.length > SECURITY_CONFIG.fields.name.max) {
     errors.push('Name too long')
   }
 
@@ -124,10 +132,10 @@ export function validateEmailData(data: EmailData): {
 export function sanitizeEmailContent(data: EmailData): EmailData {
   return {
     ...data,
-    subject: sanitizeInput(data.subject, 200),
-    message: sanitizeInput(data.message, 5000),
-    name: sanitizeInput(data.name, 100),
-    email: sanitizeInput(data.email, 254),
+    subject: sanitizeInput(data.subject, SECURITY_CONFIG.fields.subject.max),
+    message: sanitizeInput(data.message, SECURITY_CONFIG.fields.message.max),
+    name: sanitizeInput(data.name, SECURITY_CONFIG.fields.name.max),
+    email: sanitizeInput(data.email, SECURITY_CONFIG.fields.email.max),
   }
 }
 
@@ -280,21 +288,31 @@ export async function sendEmailNotification(
  * Send contact form notification
  */
 export async function sendContactFormNotification(
-  submission: any,
+  submission: ContactSubmissionEmailSource,
   config: EmailConfig = DEFAULT_EMAIL_CONFIG,
 ): Promise<EmailResult> {
+  if (
+    typeof submission.subject !== 'string' ||
+    typeof submission.message !== 'string' ||
+    typeof submission.name !== 'string' ||
+    typeof submission.email !== 'string' ||
+    typeof submission._id !== 'string'
+  ) {
+    return {
+      success: false,
+      error: 'Contact submission is missing required email fields',
+    }
+  }
 
   const emailData: EmailData = {
     to: config.toEmail,
     from: config.fromEmail,
-    subject: submission.subject || 'New Contact Form Submission',
-    message: submission.message || '',
-    name: submission.name || 'Anonymous',
-    email: submission.email || 'no-email@example.com',
-    submissionId: submission._id || 'unknown',
+    subject: submission.subject,
+    message: submission.message,
+    name: submission.name,
+    email: submission.email,
+    submissionId: submission._id,
   }
-
-
 
   return sendEmailNotification(emailData, config)
 }

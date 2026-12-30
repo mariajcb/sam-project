@@ -33,6 +33,14 @@ export default function PreviewPostPage(props: PostPageProps) {
     )
   }
 
+  if (!postData.post) {
+    return (
+      <main className="container mx-auto px-5 py-20">
+        <h1 className="text-2xl font-bold">This post is no longer available.</h1>
+      </main>
+    )
+  }
+
   return (
     <PostPage
       preview

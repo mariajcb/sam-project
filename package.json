@@ -8,6 +8,7 @@
     "lint": "eslint . --ignore-pattern .next",
     "lint:fix": "npm run format && npm run lint -- --fix",
     "start": "next start",
+    "test": "tsx --test tests/unit/*.test.ts",
     "type-check": "tsc --noEmit"
   },
   "prettier": {
@@ -51,6 +52,7 @@
     "prettier-plugin-packagejson": "3.1.0",
     "prettier-plugin-tailwindcss": "0.8.1",
     "tailwindcss": "4.3.5",
+    "tsx": "^4.23.18",
     "typescript": "5.9.3"
   },
   "engines": {

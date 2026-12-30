@@ -67,11 +67,14 @@ Use the Deploy Button below. It will let you deploy the starter using [Vercel](h
 
 #### Environment Variables
 
-The following environment variables are required:
+Set the environment variables required by the application:
 
 - `NEXT_PUBLIC_SITE_URL`: The full URL of your site (e.g., `https://your-domain.com` for production, `http://localhost:3000` for development)
   - Used for SEO meta tags and structured data
   - Must be set in both development and production environments
+- `CSRF_SECRET` (recommended): A server-only random secret of at least 32 characters used to sign contact-form CSRF tokens. If omitted, the Sanity write token is used to derive the signing key.
+
+Run the focused unit tests with `npm test`.
 
 ### Step 2. Set up the project locally
 

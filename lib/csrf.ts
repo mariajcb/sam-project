@@ -1,141 +1,109 @@
-/**
- * CSRF protection utilities for the contact form
- * Provides token generation, validation, and security measures
- */
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto'
+import type { NextApiRequest } from 'next'
 
-import { createHash, randomBytes } from 'crypto'
+import { SECURITY_CONFIG } from './security/config'
 
-// CSRF configuration
-export const CSRF_CONFIG = {
-  TOKEN_LENGTH: 32,
-  SESSION_DURATION: 30 * 60 * 1000, // 30 minutes
-  MAX_TOKENS_PER_SESSION: 5,
-  CLEANUP_INTERVAL: 5 * 60 * 1000, // 5 minutes
+interface CSRFTokenResult {
+  isValid: boolean
+  error?: string
+  submissionId?: string
+  issuedAt?: number
 }
 
-// In-memory token store (in production, use Redis or database)
-interface CSRFToken {
+const SESSION_COOKIE = SECURITY_CONFIG.csrf.cookieName
+
+function getSecret(): string {
+  const secret = process.env.CSRF_SECRET || process.env.SANITY_API_WRITE_TOKEN
+  if (!secret || secret.length < 32) {
+    throw new Error('CSRF_SECRET must be set to at least 32 characters')
+  }
+  return secret
+}
+
+function sign(value: string, purpose: string): string {
+  return createHmac('sha256', getSecret())
+    .update(`${purpose}:${value}`)
+    .digest('base64url')
+}
+
+function secureEqual(left: string, right: string): boolean {
+  const leftBuffer = Buffer.from(left)
+  const rightBuffer = Buffer.from(right)
+  return (
+    leftBuffer.length === rightBuffer.length &&
+    timingSafeEqual(leftBuffer, rightBuffer)
+  )
+}
+
+export function issueCSRFToken(): {
   token: string
-  createdAt: number
-  used: boolean
-}
+  cookieValue: string
+  maxAgeSeconds: number
+} {
+  const sessionId = randomBytes(32).toString('base64url')
+  const issuedAt = Date.now()
+  const nonce = randomBytes(32).toString('base64url')
+  const payload = `${sessionId}.${issuedAt}.${nonce}`
 
-class CSRFTokenStore {
-  private tokens: Map<string, CSRFToken[]> = new Map()
-  private lastCleanup: number = Date.now()
-
-  generateToken(sessionId: string): string {
-    this.cleanup()
-
-    const token = randomBytes(CSRF_CONFIG.TOKEN_LENGTH).toString('hex')
-    const now = Date.now()
-
-    if (!this.tokens.has(sessionId)) {
-      this.tokens.set(sessionId, [])
-    }
-
-    const sessionTokens = this.tokens.get(sessionId)!
-
-    // Limit tokens per session
-    if (sessionTokens.length >= CSRF_CONFIG.MAX_TOKENS_PER_SESSION) {
-      sessionTokens.shift() // Remove oldest token
-    }
-
-    sessionTokens.push({
-      token,
-      createdAt: now,
-      used: false,
-    })
-
-    return token
-  }
-
-  validateToken(
-    sessionId: string,
-    token: string,
-  ): { isValid: boolean; error?: string } {
-    this.cleanup()
-
-    if (!this.tokens.has(sessionId)) {
-      return { isValid: false, error: 'No tokens found for session' }
-    }
-
-    const sessionTokens = this.tokens.get(sessionId)!
-    const tokenData = sessionTokens.find((t) => t.token === token)
-
-    if (!tokenData) {
-      return { isValid: false, error: 'Invalid token' }
-    }
-
-    if (tokenData.used) {
-      return { isValid: false, error: 'Token already used' }
-    }
-
-    // Mark token as used
-    tokenData.used = true
-
-    return { isValid: true }
-  }
-
-  private cleanup(): void {
-    const now = Date.now()
-
-    // Only cleanup periodically
-    if (now - this.lastCleanup < CSRF_CONFIG.CLEANUP_INTERVAL) {
-      return
-    }
-
-    this.lastCleanup = now
-    const cutoff = now - CSRF_CONFIG.SESSION_DURATION
-
-    for (const [sessionId, tokens] of this.tokens.entries()) {
-      const validTokens = tokens.filter((t) => t.createdAt > cutoff)
-
-      if (validTokens.length === 0) {
-        this.tokens.delete(sessionId)
-      } else {
-        this.tokens.set(sessionId, validTokens)
-      }
-    }
+  return {
+    token: `${issuedAt}.${nonce}.${sign(payload, 'token')}`,
+    cookieValue: `${sessionId}.${sign(sessionId, 'session')}`,
+    maxAgeSeconds: Math.floor(SECURITY_CONFIG.csrf.tokenTtlMs / 1000),
   }
 }
 
-// Singleton instance
-export const csrfTokenStore = new CSRFTokenStore()
+export async function validateCSRFToken(
+  req: Pick<NextApiRequest, 'cookies'>,
+  token: unknown,
+  isSubmissionAlreadyUsed: (submissionId: string) => Promise<boolean>,
+): Promise<CSRFTokenResult> {
+  if (typeof token !== 'string') {
+    return { isValid: false, error: 'Missing CSRF token' }
+  }
 
-/**
- * Generate a CSRF token for a session
- */
-export function generateCSRFToken(sessionId: string): string {
-  return csrfTokenStore.generateToken(sessionId)
+  const cookie = req.cookies[SESSION_COOKIE]
+  const [sessionId, sessionSignature, ...extraCookieParts] =
+    typeof cookie === 'string' ? cookie.split('.') : []
+  if (!sessionId || !sessionSignature || extraCookieParts.length > 0) {
+    return { isValid: false, error: 'Missing CSRF session' }
+  }
+
+  if (!secureEqual(sessionSignature, sign(sessionId, 'session'))) {
+    return { isValid: false, error: 'Invalid CSRF session' }
+  }
+
+  const [issuedAtValue, nonce, signature, ...extraParts] = token.split('.')
+  if (
+    !issuedAtValue ||
+    !nonce ||
+    !signature ||
+    extraParts.length > 0 ||
+    !/^\d+$/.test(issuedAtValue)
+  ) {
+    return { isValid: false, error: 'Invalid CSRF token' }
+  }
+
+  const payload = `${sessionId}.${issuedAtValue}.${nonce}`
+  if (!secureEqual(signature, sign(payload, 'token'))) {
+    return { isValid: false, error: 'Invalid CSRF token' }
+  }
+
+  const issuedAt = Number(issuedAtValue)
+  const now = Date.now()
+  if (
+    !Number.isSafeInteger(issuedAt) ||
+    issuedAt > now + SECURITY_CONFIG.csrf.clockSkewMs ||
+    now - issuedAt > SECURITY_CONFIG.csrf.tokenTtlMs
+  ) {
+    return { isValid: false, error: 'Expired CSRF token' }
+  }
+
+  const submissionId = `contact-${createHash('sha256').update(nonce).digest('hex')}`
+  if (await isSubmissionAlreadyUsed(submissionId)) {
+    return { isValid: false, error: 'CSRF token already used' }
+  }
+
+  return { isValid: true, submissionId, issuedAt }
 }
 
-/**
- * Validate a CSRF token
- */
-export function validateCSRFToken(
-  sessionId: string,
-  token: string,
-): { isValid: boolean; error?: string } {
-  return csrfTokenStore.validateToken(sessionId, token)
-}
-
-/**
- * Generate a session ID from request data
- */
-export function generateSessionId(req: any): string {
-  const ip =
-    req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown'
-  const userAgent = req.headers['user-agent'] || 'unknown'
-  const timestamp = Math.floor(Date.now() / CSRF_CONFIG.SESSION_DURATION)
-
-  const sessionData = `${ip}|${userAgent}|${timestamp}`
-  return createHash('sha256').update(sessionData).digest('hex')
-}
-
-/**
- * Sanitize input for CSRF protection
- */
-export function sanitizeCSRFInput(input: string): string {
-  return input.replace(/[^a-zA-Z0-9]/g, '').substring(0, 64)
-}
+export { SESSION_COOKIE }

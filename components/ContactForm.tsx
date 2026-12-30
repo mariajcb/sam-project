@@ -1,6 +1,10 @@
-import { useEffect, useRef,useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { sanitizeInput, SECURITY_CONFIG } from '../lib/security'
+import {
+  sanitizeContactInput,
+  validateContactSubmission,
+} from '../lib/contact-validation'
+import { SECURITY_CONFIG } from '../lib/security/config'
 import Button from './Button'
 
 interface FormData {
@@ -12,13 +16,32 @@ interface FormData {
   csrfToken: string
 }
 
-interface FormErrors {
-  name?: string
-  email?: string
-  subject?: string
-  message?: string
-  honeypot?: string
-  csrfToken?: string
+type FormErrors = Record<string, string | undefined>
+
+function hasCSRFToken(value: unknown): value is { token: string } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'token' in value &&
+    typeof value.token === 'string'
+  )
+}
+
+async function requestCSRFToken(): Promise<string> {
+  const response = await fetch('/api/csrf-token', {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+  })
+  if (!response.ok) {
+    throw new Error('Failed to obtain security token')
+  }
+
+  const data: unknown = await response.json()
+  if (!hasCSRFToken(data)) {
+    throw new Error('Invalid security token response')
+  }
+  return data.token
 }
 
 export default function ContactForm() {
@@ -36,108 +59,38 @@ export default function ContactForm() {
     'idle' | 'success' | 'error'
   >('idle')
   const [submitMessage, setSubmitMessage] = useState('')
-  const [csrfToken, setCsrfToken] = useState('')
   const formStartTime = useRef<number>(0)
 
-  // Generate CSRF token on component mount
-  useEffect(() => {
+  const refreshCSRFToken = useCallback(async () => {
+    const token = await requestCSRFToken()
     formStartTime.current = Date.now()
-    const generateToken = async () => {
-      try {
-        const response = await fetch('/api/csrf-token', {
-          method: 'GET',
-          credentials: 'same-origin',
-        })
-        if (response.ok) {
-          const data = await response.json()
-          setCsrfToken(data.token)
-          setFormData((prev) => ({ ...prev, csrfToken: data.token }))
+    setFormData((prev) => ({ ...prev, csrfToken: token }))
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    requestCSRFToken()
+      .then((token) => {
+        if (active) {
+          formStartTime.current = Date.now()
+          setFormData((prev) => ({ ...prev, csrfToken: token }))
         }
-      } catch (error) {
-        console.error('Failed to generate CSRF token:', error)
-      }
+      })
+      .catch((error: unknown) => {
+        console.error(
+          'Failed to generate CSRF token:',
+          error instanceof Error ? error.message : 'Unknown error',
+        )
+      })
+    return () => {
+      active = false
     }
-    generateToken()
   }, [])
 
   const validateForm = (): boolean => {
-    const newErrors: FormErrors = {}
+    const validation = validateContactSubmission(formData)
+    const newErrors: FormErrors = { ...validation.errors }
 
-    // Validate name
-    if (!formData.name.trim()) {
-      newErrors.name = 'Name is required'
-    } else {
-      const sanitizedName = sanitizeInput(
-        formData.name,
-        SECURITY_CONFIG.MAX_NAME_LENGTH,
-      )
-      if (sanitizedName.length < 2) {
-        newErrors.name = 'Name must be at least 2 characters long'
-      } else if (sanitizedName.length > SECURITY_CONFIG.MAX_NAME_LENGTH) {
-        newErrors.name = `Name must be no more than ${SECURITY_CONFIG.MAX_NAME_LENGTH} characters`
-      } else if (/[<>"'&]/.test(sanitizedName)) {
-        newErrors.name = 'Name contains invalid characters'
-      }
-    }
-
-    // Validate email
-    if (!formData.email.trim()) {
-      newErrors.email = 'Email is required'
-    } else {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-      if (!emailRegex.test(formData.email)) {
-        newErrors.email = 'Please enter a valid email address'
-      } else {
-        const sanitizedEmail = sanitizeInput(
-          formData.email,
-          SECURITY_CONFIG.MAX_EMAIL_LENGTH,
-        )
-        if (sanitizedEmail.length > SECURITY_CONFIG.MAX_EMAIL_LENGTH) {
-          newErrors.email = `Email must be no more than ${SECURITY_CONFIG.MAX_EMAIL_LENGTH} characters`
-        }
-      }
-    }
-
-    // Validate subject
-    if (!formData.subject.trim()) {
-      newErrors.subject = 'Subject is required'
-    } else {
-      const sanitizedSubject = sanitizeInput(
-        formData.subject,
-        SECURITY_CONFIG.MAX_SUBJECT_LENGTH,
-      )
-      if (sanitizedSubject.length < 3) {
-        newErrors.subject = 'Subject must be at least 3 characters long'
-      } else if (sanitizedSubject.length > SECURITY_CONFIG.MAX_SUBJECT_LENGTH) {
-        newErrors.subject = `Subject must be no more than ${SECURITY_CONFIG.MAX_SUBJECT_LENGTH} characters`
-      } else if (/[<>"'&]/.test(sanitizedSubject)) {
-        newErrors.subject = 'Subject contains invalid characters'
-      }
-    }
-
-    // Validate message
-    if (!formData.message.trim()) {
-      newErrors.message = 'Message is required'
-    } else {
-      const sanitizedMessage = sanitizeInput(
-        formData.message,
-        SECURITY_CONFIG.MAX_MESSAGE_LENGTH,
-      )
-      if (sanitizedMessage.length < 10) {
-        newErrors.message = 'Message must be at least 10 characters long'
-      } else if (sanitizedMessage.length > SECURITY_CONFIG.MAX_MESSAGE_LENGTH) {
-        newErrors.message = `Message must be no more than ${SECURITY_CONFIG.MAX_MESSAGE_LENGTH} characters`
-      } else if (/[<>"'&]/.test(sanitizedMessage)) {
-        newErrors.message = 'Message contains invalid characters'
-      }
-    }
-
-    // Validate honeypot (should be empty)
-    if (formData.honeypot && formData.honeypot.trim() !== '') {
-      newErrors.honeypot = 'Spam detected'
-    }
-
-    // Validate CSRF token
     if (!formData.csrfToken) {
       newErrors.csrfToken = 'Security token is required'
     }
@@ -155,7 +108,7 @@ export default function ContactForm() {
 
     // Check submission timing
     const elapsed = Date.now() - formStartTime.current
-    if (elapsed < SECURITY_CONFIG.MIN_SUBMISSION_TIME) {
+    if (elapsed < SECURITY_CONFIG.submission.minTimeMs) {
       setSubmitStatus('error')
       setSubmitMessage('Please take your time filling out the form.')
       return
@@ -167,16 +120,10 @@ export default function ContactForm() {
     try {
       // Prepare submission data
       const submissionData = {
-        name: sanitizeInput(formData.name, SECURITY_CONFIG.MAX_NAME_LENGTH),
-        email: sanitizeInput(formData.email, SECURITY_CONFIG.MAX_EMAIL_LENGTH),
-        subject: sanitizeInput(
-          formData.subject,
-          SECURITY_CONFIG.MAX_SUBJECT_LENGTH,
-        ),
-        message: sanitizeInput(
-          formData.message,
-          SECURITY_CONFIG.MAX_MESSAGE_LENGTH,
-        ),
+        name: sanitizeContactInput(formData.name),
+        email: sanitizeContactInput(formData.email),
+        subject: sanitizeContactInput(formData.subject),
+        message: sanitizeContactInput(formData.message),
         honeypot: formData.honeypot,
         csrfToken: formData.csrfToken,
       }
@@ -184,6 +131,7 @@ export default function ContactForm() {
       // Submit to the API route
       const response = await fetch('/api/submit-contact', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
         },
@@ -193,25 +141,51 @@ export default function ContactForm() {
       const result = await response.json()
 
       if (!response.ok) {
-        throw new Error(result.message || 'Failed to submit form')
+        if (response.status === 403 || response.status >= 500) {
+          try {
+            await refreshCSRFToken()
+          } catch (tokenError) {
+            console.error(
+              'Failed to refresh CSRF token:',
+              tokenError instanceof Error ? tokenError.message : 'Unknown error',
+            )
+          }
+        }
+        throw new Error(result.message || result.error || 'Failed to submit form')
       }
 
       setSubmitStatus('success')
       setSubmitMessage(
         "Thank you for your message! We'll get back to you soon.",
       )
-      setFormData({
+      setFormData((prev) => ({
+        ...prev,
         name: '',
         email: '',
         subject: '',
         message: '',
         honeypot: '',
-        csrfToken: csrfToken, // Keep the same token for potential resubmission
-      })
+        csrfToken: '',
+      }))
+      try {
+        await refreshCSRFToken()
+      } catch (tokenError) {
+        console.error(
+          'Failed to refresh CSRF token:',
+          tokenError instanceof Error ? tokenError.message : 'Unknown error',
+        )
+      }
     } catch (error) {
-      console.error('Contact form submission error:', error)
+      console.error(
+        'Contact form submission failed:',
+        error instanceof Error ? error.message : 'Unknown error',
+      )
       setSubmitStatus('error')
-      setSubmitMessage('Something went wrong. Please try again later.')
+      setSubmitMessage(
+        error instanceof Error
+          ? error.message
+          : 'Something went wrong. Please try again later.',
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -245,7 +219,7 @@ export default function ContactForm() {
               onChange={handleChange}
               className={errors.name ? 'form-input-error-state' : 'form-input'}
               placeholder="Your name"
-              maxLength={SECURITY_CONFIG.MAX_NAME_LENGTH}
+              maxLength={SECURITY_CONFIG.fields.name.max}
               autoComplete="name"
             />
             {errors.name && <p className="form-error-message">{errors.name}</p>}
@@ -263,7 +237,7 @@ export default function ContactForm() {
               onChange={handleChange}
               className={errors.email ? 'form-input-error-state' : 'form-input'}
               placeholder="your.email@example.com"
-              maxLength={SECURITY_CONFIG.MAX_EMAIL_LENGTH}
+              maxLength={SECURITY_CONFIG.fields.email.max}
               autoComplete="email"
             />
             {errors.email && (
@@ -284,7 +258,7 @@ export default function ContactForm() {
             onChange={handleChange}
             className={errors.subject ? 'form-input-error-state' : 'form-input'}
             placeholder="What's this about?"
-            maxLength={SECURITY_CONFIG.MAX_SUBJECT_LENGTH}
+            maxLength={SECURITY_CONFIG.fields.subject.max}
             autoComplete="off"
           />
           {errors.subject && (
@@ -304,7 +278,7 @@ export default function ContactForm() {
             rows={6}
             className={errors.message ? 'form-textarea-error' : 'form-textarea'}
             placeholder="Tell me more..."
-            maxLength={SECURITY_CONFIG.MAX_MESSAGE_LENGTH}
+            maxLength={SECURITY_CONFIG.fields.message.max}
           />
           {errors.message && (
             <p className="form-error-message">{errors.message}</p>
@@ -346,7 +320,7 @@ export default function ContactForm() {
           type="submit"
           variant="gradient"
           size="lg"
-          disabled={isSubmitting || !csrfToken}
+          disabled={isSubmitting || !formData.csrfToken}
           loading={isSubmitting}
           className="w-full"
           margin="my-8"

@@ -1,3 +1,4 @@
+import type { SanityDocument, SanityDocumentStub } from '@sanity/client'
 import {
   apiVersion,
   dataset,
@@ -16,7 +17,10 @@ import {
   type Settings,
   settingsQuery,
 } from 'lib/sanity.queries'
-import { createClient, type SanityClient } from 'next-sanity'
+import {
+  createClient,
+  type SanityClient,
+} from 'next-sanity'
 
 import { handleSecurityError } from './security'
 
@@ -65,11 +69,12 @@ export function getWriteClient(): SanityClient {
     })
     
     return client
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Failed to create write client:', error)
+    const errorMessage = error instanceof Error ? error.message : ''
     
     // Provide more helpful error messages for environment issues
-    if (error.message?.includes('Missing required environment variable')) {
+    if (errorMessage.includes('Missing required environment variable')) {
       throw new Error('Environment configuration error. Please check your .env.local file and restart the development server.')
     }
     
@@ -82,7 +87,48 @@ export function getWriteClient(): SanityClient {
  * Secure document creation with validation and error handling
  * This is a wrapper around the write client for additional security
  */
-export async function createSecureDocument(document: any, documentType: string): Promise<any> {
+export class SanityDocumentConflictError extends Error {
+  constructor() {
+    super('Document already exists')
+    this.name = 'SanityDocumentConflictError'
+  }
+}
+
+function isSanityConflict(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'statusCode' in error &&
+    error.statusCode === 409
+  )
+}
+
+export async function createCSRFTokenUse(submissionId: string): Promise<boolean> {
+  const hash = submissionId.startsWith('contact-')
+    ? submissionId.slice('contact-'.length)
+    : ''
+  if (!/^[a-f0-9]{64}$/.test(hash)) {
+    throw new Error('Invalid CSRF submission identifier')
+  }
+
+  try {
+    await getWriteClient().create({
+      _id: `csrf-${hash}`,
+      _type: 'csrfTokenUse',
+    })
+    return true
+  } catch (error) {
+    if (isSanityConflict(error)) return false
+
+    const securityError = handleSecurityError(error, 'createCSRFTokenUse')
+    throw new Error(securityError.message)
+  }
+}
+
+export async function createSecureDocument(
+  document: Record<string, unknown> & { _id?: string },
+  documentType: string,
+): Promise<SanityDocument> {
   try {
     const writeClient = getWriteClient()
     
@@ -100,7 +146,10 @@ export async function createSecureDocument(document: any, documentType: string):
       }
     }
     
-    const result = await writeClient.create(secureDocument)
+    const result = await writeClient.create({
+      ...secureDocument,
+      _type: documentType,
+    } as SanityDocumentStub)
     
     // Log successful creation (without sensitive data)
     console.log(`Successfully created ${documentType} document:`, { 
@@ -111,6 +160,10 @@ export async function createSecureDocument(document: any, documentType: string):
     
     return result
   } catch (error) {
+    if (isSanityConflict(error)) {
+      throw new SanityDocumentConflictError()
+    }
+
     const securityError = handleSecurityError(error, 'createSecureDocument')
     throw new Error(securityError.message)
   }
@@ -135,16 +188,23 @@ export async function getAllPostsSlugs(): Promise<Pick<Post, 'slug'>[]> {
 export async function getPostBySlug(
   client: SanityClient,
   slug: string,
-): Promise<Post> {
-  return (await client.fetch(postBySlugQuery, { slug })) || ({} as any)
+): Promise<Post | null> {
+  return (await client.fetch<Post | null>(postBySlugQuery, { slug })) ?? null
 }
 
 export async function getPostAndMoreStories(
   client: SanityClient,
   slug: string,
-): Promise<{ post: Post; morePosts: Post[] }> {
-  return (await client.fetch(postAndMoreStoriesQuery, { slug })) || {
-    post: {} as any,
-    morePosts: [],
+): Promise<{ post: Post; morePosts: Post[] } | null> {
+  const result = await client.fetch<{
+    post: Post | null
+    morePosts: Post[]
+  } | null>(postAndMoreStoriesQuery, { slug })
+
+  if (!result?.post) return null
+
+  return {
+    post: result.post,
+    morePosts: result.morePosts || [],
   }
 }

@@ -60,9 +60,14 @@ export const getStaticProps: GetStaticProps<PageProps> = async (ctx) => {
   const { draftMode = false, params = {} } = ctx
   const client = getClient(draftMode ? { token: readToken } : undefined)
 
+  const slug = params.slug
+  if (typeof slug !== 'string') {
+    return { notFound: true }
+  }
+
   const [settings, postData] = await Promise.all([
     getSettings(client),
-    getPostAndMoreStories(client, params.slug as string),
+    getPostAndMoreStories(client, slug),
   ])
 
   if (!postData?.post) {
