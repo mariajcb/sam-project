@@ -1,5 +1,5 @@
-import { createClient } from '@sanity/client'
 import { LiveQueryProvider } from '@sanity/preview-kit'
+import { createClient as createPreviewClient } from '@sanity/preview-kit/client'
 import { apiVersion, dataset, projectId, useCdn } from 'lib/sanity.api'
 import { useMemo } from 'react'
 
@@ -12,7 +12,7 @@ export default function PreviewProvider({
 }) {
   const client = useMemo(
     () =>
-      createClient({
+      createPreviewClient({
         projectId,
         dataset,
         apiVersion,

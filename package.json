@@ -15,7 +15,7 @@
     "singleQuote": true
   },
   "dependencies": {
-    "@sanity/client": "7.28.0",
+    "@sanity/client": "8.18.0",
     "@sanity/icons": "5.4.1",
     "@sanity/image-url": "2.2.0",
     "@sanity/preview-kit": "6.2.0",
