@@ -77,7 +77,6 @@ export const getStaticProps: GetStaticProps<PageProps> = async (ctx) => {
       morePosts: postData.morePosts,
       settings,
       draftMode,
-      token: draftMode ? readToken : '',
     },
   }
 }
