@@ -71,7 +71,9 @@ export default async function revalidate(
     return res.status(200).send(updatedRoutes)
   } catch (err) {
     console.error(err)
-    return res.status(500).send(err.message)
+    return res.status(500).send(
+      err instanceof Error ? err.message : 'Unknown revalidation error',
+    )
   }
 }
 
@@ -174,10 +176,10 @@ async function queryAllRoutes(client: SanityClient): Promise<StaleRoute[]> {
 }
 
 async function mergeWithMoreStories(
-  client,
+  client: SanityClient,
   slugs: string[],
 ): Promise<string[]> {
-  const moreStories = await client.fetch(
+  const moreStories = await client.fetch<string[]>(
     groq`*[_type == "post"] | order(date desc, _updatedAt desc) [0...3].slug.current`,
   )
   if (slugs.some((slug) => moreStories.includes(slug))) {
@@ -192,7 +194,7 @@ async function queryStaleAuthorRoutes(
   client: SanityClient,
   id: string,
 ): Promise<StaleRoute[]> {
-  let slugs = await client.fetch(
+  let slugs = await client.fetch<string[]>(
     groq`*[_type == "author" && _id == $id] {
     "slug": *[_type == "post" && references(^._id)].slug.current
   }["slug"][]`,
@@ -201,7 +203,7 @@ async function queryStaleAuthorRoutes(
 
   if (slugs.length > 0) {
     slugs = await mergeWithMoreStories(client, slugs)
-    return ['/', ...slugs.map((slug) => `/posts/${slug}`)]
+    return ['/', ...slugs.map((slug) => `/posts/${slug}` as StaleRoute)]
   }
 
   return []
@@ -211,12 +213,12 @@ async function queryStalePostRoutes(
   client: SanityClient,
   id: string,
 ): Promise<StaleRoute[]> {
-  let slugs = await client.fetch(
+  let slugs = await client.fetch<string[]>(
     groq`*[_type == "post" && _id == $id].slug.current`,
     { id },
   )
 
   slugs = await mergeWithMoreStories(client, slugs)
 
-  return ['/', ...slugs.map((slug) => `/posts/${slug}`)]
+  return ['/', ...slugs.map((slug) => `/posts/${slug}` as StaleRoute)]
 }

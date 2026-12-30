@@ -1,4 +1,5 @@
 import { getAllPosts, getClient } from 'lib/sanity.client'
+import type { GetServerSideProps } from 'next'
 
 type SitemapLocation = {
   url: string
@@ -49,7 +50,7 @@ export default function SiteMap() {
   // getServerSideProps will do the heavy lifting
 }
 
-export async function getServerSideProps({ res }) {
+export const getServerSideProps: GetServerSideProps = async ({ res }) => {
   const client = getClient()
 
   // Get list of Post urls

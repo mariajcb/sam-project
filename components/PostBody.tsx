@@ -7,6 +7,7 @@
  * https://portabletext.org/
  *
  */
+import type { PortableTextBlock } from '@portabletext/react'
 import { PortableText, type PortableTextReactComponents } from 'next-sanity'
 
 import { SanityImage } from './SanityImage'
@@ -19,7 +20,7 @@ const myPortableTextComponents: Partial<PortableTextReactComponents> = {
   },
 }
 
-export default function PostBody({ content }) {
+export default function PostBody({ content }: { content: PortableTextBlock[] }) {
   return (
     <div className="mx-auto max-w-2xl prose">
       <PortableText value={content} components={myPortableTextComponents} />

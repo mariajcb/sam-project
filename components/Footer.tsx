@@ -9,7 +9,6 @@ import {
   Phone,
   Twitter, 
   Youtube} from 'lucide-react'
-import { useEffect,useState } from 'react'
 
 import styles from '../styles/components/Footer.module.css'
 
@@ -44,22 +43,7 @@ const getSocialIcon = (platform: string) => {
 }
 
 export default function Footer({ socialMedia = [] }: FooterProps) {
-  const [currentYear, setCurrentYear] = useState(new Date().getFullYear())
-
-  // Update year on mount and when year changes
-  useEffect(() => {
-    const updateYear = () => {
-      setCurrentYear(new Date().getFullYear())
-    }
-    
-    // Update immediately
-    updateYear()
-    
-    // Set up interval to check for year changes (e.g., around midnight on New Year's)
-    const interval = setInterval(updateYear, 1000 * 60 * 60) // Check every hour
-    
-    return () => clearInterval(interval)
-  }, [])
+  const currentYear = new Date().getFullYear()
 
   return (
     <footer className={styles.footerContainer} role="contentinfo">

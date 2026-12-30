@@ -69,8 +69,10 @@ export default function HomePage({ settings, home }: HomePageProps) {
 
 export async function getStaticProps() {
   const client = getClient()
-  const settings = await client.fetch(settingsQuery)
-  const home = await client.fetch(groq`*[_type == "home"][0]`)
+  const [settings, home] = await Promise.all([
+    client.fetch(settingsQuery),
+    client.fetch(groq`*[_type == "home"][0]`),
+  ])
 
   return {
     props: {

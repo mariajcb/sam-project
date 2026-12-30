@@ -1,9 +1,7 @@
 import AlertBanner from 'components/AlertBanner'
 import Background from 'components/Background'
 import Footer from 'components/Footer'
-import { getClient } from 'lib/sanity.client'
 import type { Settings } from 'lib/sanity.queries'
-import { settingsQuery } from 'lib/sanity.queries'
 
 export default function BlogLayout({
   preview,
