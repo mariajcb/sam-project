@@ -1,10 +1,6 @@
-import { map, Observable } from 'rxjs'
-import {
-  DocumentLocationResolver,
-  DocumentLocationsState,
-} from 'sanity/presentation'
+import type { DocumentLocationResolver } from 'sanity/presentation'
 
-export const locate: DocumentLocationResolver = (params, context) => {
+export const resolveLocations: DocumentLocationResolver = params => {
   // Immediately return for settings
   if (params.type === 'settings') {
     return {

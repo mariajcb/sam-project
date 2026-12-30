@@ -10,7 +10,7 @@ import {
   DRAFT_MODE_ROUTE,
   projectId,
 } from 'lib/sanity.api'
-import { locate } from 'plugins/locate'
+import { resolveLocations } from 'plugins/locate'
 import { previewDocumentNode } from 'plugins/previewPane'
 import { settingsPlugin, settingsStructure } from 'plugins/settings'
 import { defineConfig } from 'sanity'
@@ -38,7 +38,9 @@ export default defineConfig({
       defaultDocumentNode: previewDocumentNode(),
     }),
     presentationTool({
-      locate,
+      resolve: {
+        locations: resolveLocations,
+      },
       previewUrl: {
         previewMode: {
           enable: DRAFT_MODE_ROUTE,

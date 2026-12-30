@@ -1,20 +1,20 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
 import { createClient } from '@sanity/client'
 import { ImageResponse } from '@vercel/og'
 import { height, OpenGraphImage, width } from 'components/OpenGraphImage'
 import * as demo from 'lib/demo.data'
 import { apiVersion, dataset, projectId } from 'lib/sanity.api'
 import { Settings, settingsQuery } from 'lib/sanity.queries'
-import type { NextRequest, NextResponse } from 'next/server'
+import type { NextApiRequest, NextApiResponse } from 'next'
 
-export const config = { runtime: 'edge' }
+export default async function og(req: NextApiRequest, res: NextApiResponse) {
+  const font = readFile(join(process.cwd(), 'public/Inter-Bold.woff'))
 
-export default async function og(req: NextRequest, res: NextResponse) {
-  const font = fetch(new URL('public/Inter-Bold.woff', import.meta.url)).then(
-    (res) => res.arrayBuffer(),
-  )
-  const { searchParams } = new URL(req.url)
-
-  let title = searchParams.get('title')
+  let title = Array.isArray(req.query.title)
+    ? req.query.title[0]
+    : req.query.title
   if (!title) {
     const client = createClient({
       projectId,
@@ -26,7 +26,7 @@ export default async function og(req: NextRequest, res: NextResponse) {
     title = settings?.ogImage?.title
   }
 
-  return new ImageResponse(
+  const image = new ImageResponse(
     <OpenGraphImage title={title || demo.ogImageTitle} />,
     {
       width,
@@ -41,4 +41,7 @@ export default async function og(req: NextRequest, res: NextResponse) {
       ],
     },
   )
+
+  image.headers.forEach((value, key) => res.setHeader(key, value))
+  res.status(image.status).send(Buffer.from(await image.arrayBuffer()))
 }
