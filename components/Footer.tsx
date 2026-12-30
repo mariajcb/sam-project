@@ -1,16 +1,16 @@
-import { useState, useEffect } from 'react'
-import { 
-  Linkedin, 
-  Instagram, 
-  Twitter, 
-  Facebook, 
-  Youtube, 
-  Github,
-  Mail,
-  Phone,
-  MapPin
-} from 'lucide-react'
 import type { SocialMedia } from 'lib/sanity.queries'
+import { 
+  Facebook, 
+  Github,
+  Instagram, 
+  Linkedin, 
+  Mail,
+  MapPin,
+  Phone,
+  Twitter, 
+  Youtube} from 'lucide-react'
+import { useEffect,useState } from 'react'
+
 import styles from '../styles/components/Footer.module.css'
 
 interface FooterProps {

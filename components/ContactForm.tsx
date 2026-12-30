@@ -37,10 +37,11 @@ export default function ContactForm() {
   >('idle')
   const [submitMessage, setSubmitMessage] = useState('')
   const [csrfToken, setCsrfToken] = useState('')
-  const formStartTime = useRef<number>(Date.now())
+  const formStartTime = useRef<number>(0)
 
   // Generate CSRF token on component mount
   useEffect(() => {
+    formStartTime.current = Date.now()
     const generateToken = async () => {
       try {
         const response = await fetch('/api/csrf-token', {

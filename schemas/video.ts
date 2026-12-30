@@ -1,5 +1,5 @@
+import { VideoIcon } from '@sanity/icons/Video'
 import { defineField, defineType } from 'sanity'
-import { VideoIcon } from '@sanity/icons'
 
 export default defineType({
   name: 'video',

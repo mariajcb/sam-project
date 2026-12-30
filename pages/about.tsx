@@ -3,8 +3,8 @@ import Layout from 'components/BlogLayout'
 import Container from 'components/Container'
 import Navigation from 'components/Navigation'
 import { getClient } from 'lib/sanity.client'
-import { settingsQuery } from 'lib/sanity.queries'
 import type { Settings } from 'lib/sanity.queries'
+import { settingsQuery } from 'lib/sanity.queries'
 import { groq } from 'next-sanity'
 
 export interface PageProps {

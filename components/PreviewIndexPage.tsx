@@ -5,7 +5,7 @@ import {
   type Settings,
   settingsQuery,
 } from 'lib/sanity.queries'
-import { usePresentationQuery } from '@sanity/next-loader/hooks'
+import { usePresentationQuery } from 'next-sanity/hooks'
 
 export default function PreviewIndexPage(props: IndexPageProps) {
   const { data: postsData } = usePresentationQuery<typeof indexQuery>({

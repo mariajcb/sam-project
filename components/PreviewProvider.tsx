@@ -1,5 +1,6 @@
-import { getClient } from 'lib/sanity.client'
+import { createClient } from '@sanity/client'
 import { LiveQueryProvider } from '@sanity/preview-kit'
+import { apiVersion, dataset, projectId, useCdn } from 'lib/sanity.api'
 import { useMemo } from 'react'
 
 export default function PreviewProvider({
@@ -9,6 +10,17 @@ export default function PreviewProvider({
   children: React.ReactNode
   token: string
 }) {
-  const client = useMemo(() => getClient({ token }), [token])
+  const client = useMemo(
+    () =>
+      createClient({
+        projectId,
+        dataset,
+        apiVersion,
+        useCdn,
+        perspective: 'published',
+        token,
+      }),
+    [token],
+  )
   return <LiveQueryProvider client={client}>{children}</LiveQueryProvider>
 }

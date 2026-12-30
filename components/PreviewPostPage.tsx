@@ -5,7 +5,7 @@ import {
   Settings,
   settingsQuery,
 } from 'lib/sanity.queries'
-import { usePresentationQuery } from '@sanity/next-loader/hooks'
+import { usePresentationQuery } from 'next-sanity/hooks'
 
 export default function PreviewPostPage(props: PostPageProps) {
   const { data: postData } = usePresentationQuery<typeof postAndMoreStoriesQuery>({

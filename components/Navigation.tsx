@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react'
 import type { NavigationItem, Settings } from 'lib/sanity.queries'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { PortableText } from 'next-sanity'
+import { useEffect,useState } from 'react'
 
 import styles from '../styles/components/Navigation.module.css'
 
@@ -27,8 +27,10 @@ export default function Navigation({
 
   // Close menu when route changes
   useEffect(() => {
-    setIsMenuOpen(false)
-  }, [router.pathname])
+    const closeMenu = () => setIsMenuOpen(false)
+    router.events.on('routeChangeStart', closeMenu)
+    return () => router.events.off('routeChangeStart', closeMenu)
+  }, [router.events])
 
   const toggleMenu = () => {
     setIsMenuOpen(!isMenuOpen)

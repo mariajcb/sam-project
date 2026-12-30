@@ -1,11 +1,11 @@
 import {
   apiVersion,
   dataset,
+  getWriteToken,
   projectId,
   studioUrl,
   useCdn,
   validateSanityEnvironment,
-  getWriteToken,
 } from 'lib/sanity.api'
 import {
   indexQuery,

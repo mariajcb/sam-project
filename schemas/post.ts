@@ -1,4 +1,4 @@
-import { BookIcon } from '@sanity/icons'
+import { BookIcon } from '@sanity/icons/Book'
 import { format, parseISO } from 'date-fns'
 import { defineField, defineType } from 'sanity'
 

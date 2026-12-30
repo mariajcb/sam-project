@@ -9,12 +9,12 @@
 
 import type { NextApiRequest, NextApiResponse } from 'next'
 
+import { sendContactFormNotification } from '../../lib/email.service'
 import { createSecureDocument } from '../../lib/sanity.client'
 import { handleSecurityError } from '../../lib/security'
+import { generateSubmissionHash,sanitizeInput, SECURITY_CONFIG } from '../../lib/security'
 import { validateContactSubmission } from '../../lib/validation'
-import { sanitizeInput, SECURITY_CONFIG, generateSubmissionHash } from '../../lib/security'
 import { calculateSpamScore, isSpam } from '../../lib/validation'
-import { sendContactFormNotification } from '../../lib/email.service'
 
 export default async function handler(
   req: NextApiRequest,

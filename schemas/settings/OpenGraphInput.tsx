@@ -1,27 +1,32 @@
-import { Skeleton, Stack } from '@sanity/ui'
 import { height, width } from 'components/OpenGraphImage'
 import React, { lazy, Suspense, useDeferredValue } from 'react'
 import { type ObjectInputProps } from 'sanity'
-import styled from 'styled-components'
 
 const OpenGraphPreview = lazy(() => import('./OpenGraphPreview'))
 
-const RatioSkeleton = styled(Skeleton)`
-  aspect-ratio: ${width} / ${height};
-  height: 100%;
-  width: 100%;
-`
-
-const fallback = <RatioSkeleton animated radius={3} overflow="hidden" />
+const fallback = (
+  <div
+    style={{
+      aspectRatio: `${width} / ${height}`,
+      height: '100%',
+      width: '100%',
+    }}
+  />
+)
 
 export default function OpenGraphInput(props: ObjectInputProps) {
   const value = useDeferredValue(props.value)
   return (
-    <Stack space={2}>
+    <div>
       <Suspense fallback={fallback}>
-        {value ? <OpenGraphPreview {...(value as any)} /> : fallback}
+        {value &&
+        typeof value === 'object' &&
+        'title' in value &&
+        typeof value.title === 'string'
+          ? <OpenGraphPreview title={value.title} />
+          : fallback}
       </Suspense>
       {props.renderDefault(props)}
-    </Stack>
+    </div>
   )
 }

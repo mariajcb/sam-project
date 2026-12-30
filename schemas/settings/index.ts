@@ -1,8 +1,7 @@
-import { CogIcon } from '@sanity/icons'
+import { CogIcon } from '@sanity/icons/Cog'
 import * as demo from 'lib/demo.data'
 import { defineArrayMember, defineField, defineType } from 'sanity'
 
-import OpenGraphInput from './OpenGraphInput'
 import navigationItem from './navigation'
 import socialMedia from './socialMedia'
 
@@ -12,7 +11,6 @@ export default defineType({
   type: 'document',
   icon: CogIcon,
   preview: { select: { title: 'title', subtitle: 'description' } },
-  // Uncomment below to have edits publish automatically as you type
   liveEdit: true,
   fields: [
     defineField({
@@ -72,24 +70,6 @@ export default defineType({
       type: 'boolean',
       initialValue: false,
     }),
-    // defineField({
-    //   name: 'ogImage',
-    //   title: 'Open Graph Image',
-    //   description:
-    //     'Used for social media previews when linking to the index page.',
-    //   type: 'object',
-    //   components: {
-    //     input: OpenGraphInput as any,
-    //   },
-    //   fields: [
-    //     defineField({
-    //       name: 'title',
-    //       title: 'Title',
-    //       type: 'string',
-    //       initialValue: demo.ogImageTitle,
-    //     }),
-    //   ],
-    // }),
     defineField({
       name: 'socialMedia',
       title: 'Social Media Links',
